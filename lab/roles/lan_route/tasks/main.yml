@@ -1,0 +1,13 @@
+---
+# Default route through the gateway. Needed so that replies to clients coming in
+# through the gateway's port forward go back the same way, and so that traffic to
+# the other site's LAN enters the tunnel. Metric 50 beats Vagrant's NAT route (100).
+- name: Default route via the gateway
+  ansible.builtin.template:
+    src: 60-lan-gateway.yaml.j2
+    dest: /etc/netplan/60-lan-gateway.yaml
+    mode: "0600"
+  notify: Apply netplan
+
+- name: Apply pending changes now
+  ansible.builtin.meta: flush_handlers

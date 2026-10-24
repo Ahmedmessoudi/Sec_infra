@@ -1,0 +1,58 @@
+---
+- name: Install Nginx and PHP-FPM
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - "php{{ php_version }}-fpm"
+      - "php{{ php_version }}-mysql"
+    install_recommends: false
+    lock_timeout: 300
+
+- name: Remove the stock Nginx site and PHP pool
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/nginx/sites-enabled/default
+    - "/etc/php/{{ php_version }}/fpm/pool.d/www.conf"
+  notify:
+    - Restart nginx
+    - Restart php-fpm
+
+- name: Small on-demand PHP pool
+  ansible.builtin.template:
+    src: php-pool.conf.j2
+    dest: "/etc/php/{{ php_version }}/fpm/pool.d/app.conf"
+    mode: "0644"
+  notify: Restart php-fpm
+
+- name: Nginx site
+  ansible.builtin.template:
+    src: nginx-app.conf.j2
+    dest: /etc/nginx/conf.d/app.conf
+    mode: "0644"
+  notify: Restart nginx
+
+- name: Web root
+  ansible.builtin.file:
+    path: /var/www/app
+    state: directory
+    mode: "0755"
+
+- name: Demo application (counts visits in MySQL)
+  ansible.builtin.template:
+    src: index.php.j2
+    dest: /var/www/app/index.php
+    mode: "0644"
+
+- name: Enable and start services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - "php{{ php_version }}-fpm"
+    - nginx
+
+- name: Apply pending changes now
+  ansible.builtin.meta: flush_handlers

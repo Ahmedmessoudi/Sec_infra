@@ -1,0 +1,10 @@
+; Managed by Ansible
+[app]
+user = www-data
+group = www-data
+listen = /run/php/app.sock
+listen.owner = www-data
+listen.group = www-data
+pm = ondemand
+pm.max_children = 4
+pm.process_idle_timeout = 20s

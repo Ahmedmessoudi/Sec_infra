@@ -1,0 +1,46 @@
+---
+# Applied by each VM to ITSELF (see scripts/guest-provision.sh): the inventory the VM builds
+# holds only that VM, in the group db, web or lb. So every play below only matches the VM it is
+# meant for, and the others are skipped.
+#
+# OPNsense is not managed here (you set it up by hand, see OPNSENSE.md). The last play points the
+# VM at it as default route, so package installs use Vagrant's NAT NIC until then.
+
+- name: Common base
+  hosts: all
+  become: true
+  vars_files: [../config.yml]
+  roles: [common]
+
+- name: MySQL
+  hosts: db
+  become: true
+  vars_files: [../config.yml]
+  roles: [database]
+
+- name: Web server
+  hosts: web
+  become: true
+  vars_files: [../config.yml]
+  roles: [webserver]
+
+- name: HAProxy + Keepalived
+  hosts: lb
+  become: true
+  vars_files: [../config.yml]
+  roles: [loadbalancer]
+
+- name: Use OPNsense as default route
+  hosts: all
+  become: true
+  vars_files: [../config.yml]
+  roles: [lan_route]
+
+- name: Free disk space
+  hosts: all
+  become: true
+  vars_files: [../config.yml]
+  tasks:
+    - name: Clean the apt cache
+      ansible.builtin.command: apt-get clean
+      changed_when: false

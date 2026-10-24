@@ -1,0 +1,45 @@
+---
+# The memory tuning is written BEFORE mysql-server is installed, so that the
+# first initialisation of the data directory already uses the small settings.
+- name: Create the MySQL config directory
+  ansible.builtin.file:
+    path: /etc/mysql/mysql.conf.d
+    state: directory
+    mode: "0755"
+
+- name: Low-memory MySQL settings, listening on the LAN address only
+  ansible.builtin.template:
+    src: lowmem.cnf.j2
+    dest: /etc/mysql/mysql.conf.d/zz-lowmem.cnf
+    mode: "0644"
+  notify: Restart mysql
+
+- name: Install MySQL server
+  ansible.builtin.apt:
+    name: mysql-server
+    install_recommends: false
+    lock_timeout: 300
+
+- name: Make sure MySQL is running
+  ansible.builtin.systemd:
+    name: mysql
+    enabled: true
+    state: started
+
+- name: Apply pending changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Create database, application user and table
+  ansible.builtin.command:
+    cmd: mysql
+    stdin: |
+      CREATE DATABASE IF NOT EXISTS `{{ db_name }}`;
+      CREATE USER IF NOT EXISTS '{{ db_user }}'@'{{ me.lan_wildcard }}' IDENTIFIED BY '{{ db_password }}';
+      ALTER USER '{{ db_user }}'@'{{ me.lan_wildcard }}' IDENTIFIED BY '{{ db_password }}';
+      GRANT ALL PRIVILEGES ON `{{ db_name }}`.* TO '{{ db_user }}'@'{{ me.lan_wildcard }}';
+      CREATE TABLE IF NOT EXISTS `{{ db_name }}`.visits (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        client_ip VARCHAR(64) NOT NULL,
+        seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+  changed_when: false

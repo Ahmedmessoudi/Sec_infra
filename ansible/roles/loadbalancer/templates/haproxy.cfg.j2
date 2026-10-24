@@ -1,0 +1,46 @@
+# Managed by Ansible - {{ inventory_hostname }}
+global
+    log /dev/log local0
+    maxconn 512
+    ssl-default-bind-options ssl-min-ver TLSv1.2
+
+defaults
+    log global
+    mode http
+    option httplog
+    option dontlognull
+    option forwardfor
+    timeout connect 5s
+    timeout client  30s
+    timeout server  30s
+
+# Web: client -> NAT 80/443 on the gateway -> VIP -> here -> Nginx
+frontend fe_http
+    bind *:80
+    default_backend be_web
+
+frontend fe_https
+    bind *:443 ssl crt /etc/haproxy/certs/site.pem
+    http-request set-header X-Forwarded-Proto https
+    default_backend be_web
+
+backend be_web
+    option httpchk GET /health
+    http-check expect status 200
+    server web {{ me.web }}:80 check
+
+# Database: web -> VIP:3306 -> here -> MySQL
+listen mysql
+    bind *:3306
+    mode tcp
+    option tcplog
+    timeout client 1h
+    timeout server 1h
+    server db {{ me.db }}:3306 check
+
+# Handy status page, LAN only (the gateway does not forward it): http://{{ lan_ip }}:8404/stats
+listen stats
+    bind *:8404
+    stats enable
+    stats uri /stats
+    stats refresh 5s

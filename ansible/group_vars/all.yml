@@ -1,0 +1,9 @@
+---
+# Values derived from config.yml (loaded with vars_files in each play).
+site_id: "{{ site | upper }}"
+peer_site: "{{ 'B' if site_id == 'A' else 'A' }}"
+me: "{{ sites[site_id] }}"
+peer: "{{ sites[peer_site] }}"
+lan_ip: "{{ me[inventory_hostname] }}"
+php_version: "8.1"
+vrrp_id: 51

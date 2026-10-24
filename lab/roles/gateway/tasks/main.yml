@@ -1,0 +1,62 @@
+---
+- name: Find the WAN (bridged) interface
+  ansible.builtin.set_fact:
+    wan_if: >-
+      {{ (ansible_facts.interfaces
+          | map('extract', ansible_facts)
+          | selectattr('ipv4', 'defined')
+          | selectattr('ipv4.address', 'equalto', wan_ip)
+          | map(attribute='device')
+          | list
+          | first) | default('') }}
+
+- name: Make sure the WAN interface was found
+  ansible.builtin.assert:
+    that: wan_if | length > 0
+    fail_msg: "No interface has {{ wan_ip }}. Check wan_ips / bridge_iface in config.yml."
+    quiet: true
+
+- name: Install nftables and strongSwan
+  ansible.builtin.apt:
+    name:
+      - nftables
+      - strongswan-swanctl
+      - charon-systemd
+      - libcharon-extra-plugins
+      - libstrongswan-standard-plugins
+    lock_timeout: 300
+
+- name: Enable IP forwarding
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-gateway.conf
+    content: |
+      net.ipv4.ip_forward = 1
+      net.ipv4.conf.all.send_redirects = 0
+    mode: "0644"
+  notify: Apply sysctl
+
+- name: Firewall, port forwarding (80/443 -> VIP) and NAT
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0755"
+  notify: Reload nftables
+
+- name: IPsec tunnel definition (IKEv2 / ESP)
+  ansible.builtin.template:
+    src: swanctl.conf.j2
+    dest: /etc/swanctl/conf.d/site-to-site.conf
+    mode: "0600"
+  notify: Load swanctl
+
+- name: Enable and start nftables and strongSwan
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - nftables
+    - strongswan
+
+- name: Apply pending changes now
+  ansible.builtin.meta: flush_handlers

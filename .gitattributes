@@ -1,0 +1,7 @@
+# Keep LF line endings on Windows checkouts: these files are read by Linux VMs.
+* text=auto eol=lf
+*.sh text eol=lf
+*.j2 text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Vagrantfile text eol=lf

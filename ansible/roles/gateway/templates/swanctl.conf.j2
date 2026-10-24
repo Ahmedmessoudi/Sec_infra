@@ -1,0 +1,39 @@
+# Managed by Ansible. Site {{ site_id }} <-> site {{ peer_site }}
+connections {
+    site-to-site {
+        version = 2
+        local_addrs  = {{ wan_ip }}
+        remote_addrs = {{ peer_wan_ip }}
+        proposals = aes256-sha256-modp2048
+        keyingtries = 0
+        dpd_delay = 15s
+
+        local {
+            auth = psk
+            id = @site-{{ site_id | lower }}
+        }
+        remote {
+            auth = psk
+            id = @site-{{ peer_site | lower }}
+        }
+
+        children {
+            lan-to-lan {
+                local_ts  = {{ me.cidr }}
+                remote_ts = {{ peer.cidr }}
+                esp_proposals = aes256-sha256-modp2048
+                mode = tunnel
+                start_action = start
+                dpd_action = restart
+            }
+        }
+    }
+}
+
+secrets {
+    ike-site-to-site {
+        id-a = @site-a
+        id-b = @site-b
+        secret = "{{ ipsec_psk }}"
+    }
+}

@@ -1,0 +1,9 @@
+# Managed by Ansible
+network:
+  version: 2
+  ethernets:
+    {{ lan_if }}:
+      routes:
+        - to: default
+          via: {{ me.gw }}
+          metric: 50

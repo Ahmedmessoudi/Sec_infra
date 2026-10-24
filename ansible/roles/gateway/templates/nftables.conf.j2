@@ -1,0 +1,46 @@
+#!/usr/sbin/nft -f
+# Managed by Ansible. Site {{ site_id }}.
+# lan = {{ lan_if }} ({{ me.gw }})   wan = {{ wan_if }} ({{ wan_ip }})
+
+flush ruleset
+
+table inet filter {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iifname "{{ wan_if }}" jump wan_in
+    }
+
+    # Only IPsec, ping and the remote LAN may talk to the gateway itself from the WAN.
+    chain wan_in {
+        ct state established,related accept
+        icmp type echo-request accept
+        udp dport { 500, 4500 } accept
+        ip protocol esp accept
+        ip saddr {{ peer.cidr }} accept
+        drop
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state established,related accept
+        # LAN -> anywhere (internet, and the remote LAN through the tunnel)
+        iifname "{{ lan_if }}" accept
+        # Internet -> web service on the Keepalived VIP
+        iifname "{{ wan_if }}" ip daddr {{ me.vip }} tcp dport { 80, 443 } ct status dnat accept
+        # Remote LAN -> this LAN (arrives decrypted, via the tunnel)
+        iifname "{{ wan_if }}" ip saddr {{ peer.cidr }} ip daddr {{ me.cidr }} accept
+    }
+}
+
+table ip nat {
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+        iifname "{{ wan_if }}" tcp dport { 80, 443 } dnat to {{ me.vip }}
+    }
+
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        # NAT towards the internet, but NEVER between the two LANs.
+        ip saddr {{ me.cidr }} ip daddr != {{ peer.cidr }} oifname != "{{ lan_if }}" masquerade
+    }
+}

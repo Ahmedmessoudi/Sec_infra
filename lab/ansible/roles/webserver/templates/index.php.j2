@@ -1,0 +1,35 @@
+<?php
+// Managed by Ansible - tiny demo that proves the whole chain works.
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+$client = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'];
+$info = [
+    'Site'                 => '{{ site_id }}',
+    'Web server'           => gethostname(),
+    'Reached via (HAProxy)' => $_SERVER['REMOTE_ADDR'],
+    'Client IP'            => $client,
+];
+
+try {
+    $db = new mysqli('{{ me.vip if db_via_haproxy else me.db }}', '{{ db_user }}', '{{ db_password }}', '{{ db_name }}');
+    $stmt = $db->prepare('INSERT INTO visits (client_ip) VALUES (?)');
+    $stmt->bind_param('s', $client);
+    $stmt->execute();
+    $row = $db->query('SELECT COUNT(*) AS n, @@hostname AS h FROM visits')->fetch_assoc();
+    $info['MySQL server'] = $row['h'];
+    $info['Total visits'] = $row['n'];
+} catch (Throwable $e) {
+    http_response_code(502);
+    $info['Database error'] = $e->getMessage();
+}
+?>
+<!doctype html>
+<meta charset="utf-8">
+<title>Site {{ site_id }}</title>
+<style>body{font-family:sans-serif;margin:2rem}td{padding:.2rem 1rem .2rem 0}</style>
+<h1>Site {{ site_id }} is up</h1>
+<table>
+<?php foreach ($info as $k => $v): ?>
+  <tr><td><b><?= htmlspecialchars($k) ?></b></td><td><?= htmlspecialchars((string)$v) ?></td></tr>
+<?php endforeach; ?>
+</table>

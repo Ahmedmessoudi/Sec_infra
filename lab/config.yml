@@ -1,0 +1,52 @@
+# ============================================================================
+#  Lab configuration. Used by the Vagrantfile and Ansible.
+#
+#  You and your mate must use the SAME file, except for `site`.
+# ============================================================================
+
+# --- Edit these ------------------------------------------------------------
+site: "A"             # "A" = student 1 (10.0.3.0/24)   "B" = student 2 (10.15.15.0/24)
+
+# Reference values for the OPNsense VM you set up by hand (see OPNSENSE.md).
+# They are not used by Vagrant or Ansible; keep them here so both of you agree on them.
+# The two WAN addresses must be free, in the same subnet as both PCs, reachable from each other.
+wan_ips:
+  A: "192.168.1.201"
+  B: "192.168.1.202"
+ipsec_psk: "ChangeThisSharedSecret"   # identical on both sides
+
+# --- Resources (as small as is comfortable) ---------------------------------
+box: "ubuntu/jammy64"
+vm_memory:            # MB
+  lb1: 256
+  lb2: 256
+  web: 384
+  db: 512
+
+# --- Application ------------------------------------------------------------
+db_name: "appdb"
+db_user: "app"
+db_password: "AppPass123"             # no quotes inside
+db_via_haproxy: true                  # true: web -> VIP:3306 -> HAProxy -> MySQL (as in the diagram)
+vrrp_pass: "vrrp4242"                 # max 8 characters
+
+# --- Addressing plan (matches the slide) ------------------------------------
+sites:
+  A:
+    cidr: "10.0.3.0/24"
+    lan_wildcard: "10.0.3.%"
+    gw: "10.0.3.1"
+    vip: "10.0.3.100"
+    lb1: "10.0.3.5"
+    lb2: "10.0.3.6"
+    web: "10.0.3.7"
+    db: "10.0.3.8"
+  B:
+    cidr: "10.15.15.0/24"
+    lan_wildcard: "10.15.15.%"
+    gw: "10.15.15.1"
+    vip: "10.15.15.100"
+    lb1: "10.15.15.10"
+    lb2: "10.15.15.11"
+    web: "10.15.15.7"
+    db: "10.15.15.8"

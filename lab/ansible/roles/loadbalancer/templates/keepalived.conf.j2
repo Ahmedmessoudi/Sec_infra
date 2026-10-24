@@ -1,0 +1,41 @@
+# Managed by Ansible - {{ inventory_hostname }}
+global_defs {
+    router_id {{ inventory_hostname }}
+    enable_script_security
+    script_user root
+}
+
+# If HAProxy dies, lower our priority so the other node takes the VIP.
+vrrp_script chk_haproxy {
+    script "/usr/bin/pidof haproxy"
+    interval 2
+    fall 2
+    rise 2
+    weight -60
+}
+
+vrrp_instance VI_WEB {
+    state {{ 'MASTER' if inventory_hostname == 'lb1' else 'BACKUP' }}
+    interface {{ lan_if }}
+    virtual_router_id {{ vrrp_id }}
+    priority {{ 150 if inventory_hostname == 'lb1' else 100 }}
+    advert_int 1
+
+    unicast_src_ip {{ lan_ip }}
+    unicast_peer {
+        {{ me.lb2 if inventory_hostname == 'lb1' else me.lb1 }}
+    }
+
+    authentication {
+        auth_type PASS
+        auth_pass {{ vrrp_pass }}
+    }
+
+    virtual_ipaddress {
+        {{ me.vip }}/24
+    }
+
+    track_script {
+        chk_haproxy
+    }
+}

@@ -1,0 +1,58 @@
+---
+- name: Install HAProxy, Keepalived and OpenSSL
+  ansible.builtin.apt:
+    name:
+      - haproxy
+      - keepalived
+      - openssl
+    install_recommends: false
+    lock_timeout: 300
+
+# Self-signed certificate, generated in the VM itself (the Windows host has no openssl).
+# lb1 and lb2 each get their own certificate; browsers warn about both anyway.
+- name: Certificate folder
+  ansible.builtin.file:
+    path: /etc/haproxy/certs
+    state: directory
+    mode: "0700"
+
+- name: Generate the self-signed certificate
+  ansible.builtin.shell: |
+    set -e
+    openssl req -x509 -newkey rsa:2048 -nodes -days 825 \
+      -subj "/CN=site-{{ site_id | lower }}.lab" \
+      -keyout key.pem -out cert.pem
+    cat cert.pem key.pem > site.pem
+    rm -f key.pem cert.pem
+    chmod 600 site.pem
+  args:
+    chdir: /etc/haproxy/certs
+    creates: /etc/haproxy/certs/site.pem
+  notify: Restart haproxy
+
+- name: HAProxy configuration
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    mode: "0644"
+    validate: /usr/sbin/haproxy -c -f %s
+  notify: Restart haproxy
+
+- name: Keepalived configuration
+  ansible.builtin.template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    mode: "0644"
+  notify: Restart keepalived
+
+- name: Enable and start services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - haproxy
+    - keepalived
+
+- name: Apply pending changes now
+  ansible.builtin.meta: flush_handlers

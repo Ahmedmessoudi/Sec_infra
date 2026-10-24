@@ -1,0 +1,49 @@
+---
+- name: Stop background apt jobs that fight us for the dpkg lock
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+    masked: true
+  loop:
+    - apt-daily.timer
+    - apt-daily-upgrade.timer
+    - unattended-upgrades.service
+  failed_when: false
+
+- name: Disable services that only waste RAM on a headless lab VM
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+    masked: true
+  loop:
+    - snapd.service
+    - snapd.socket
+    - ModemManager.service
+    - multipathd.service
+    - multipathd.socket
+  failed_when: false
+
+- name: Refresh apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300
+
+- name: Find the interface that carries this VM's LAN address
+  ansible.builtin.set_fact:
+    lan_if: >-
+      {{ (ansible_facts.interfaces
+          | map('extract', ansible_facts)
+          | selectattr('ipv4', 'defined')
+          | selectattr('ipv4.address', 'equalto', lan_ip)
+          | map(attribute='device')
+          | list
+          | first) | default('') }}
+
+- name: Make sure the LAN interface was found
+  ansible.builtin.assert:
+    that: lan_if | length > 0
+    fail_msg: "No interface has {{ lan_ip }}. Check the private_network in the Vagrantfile."
+    quiet: true
