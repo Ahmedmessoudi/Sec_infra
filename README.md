@@ -10,6 +10,14 @@ project with `site: "B"`.
                         └── IPsec IKEv2/ESP ──► other site's OPNsense
 ```
 
+ Final network architecture: each OPNsense has a bridged WAN and a VirtualBox NAT Network LAN.
+ Site A uses `10.0.3.0/24` (`10.0.3.1` gateway, VIP `10.0.3.100`) and Site B uses
+ `10.15.15.0/24` (`10.15.15.1` gateway, VIP `10.15.15.100`). The site-to-site IPsec tunnel
+ carries LAN-to-LAN traffic without NAT; Internet traffic is masqueraded only on the local WAN.
+
+ > The supplied architecture image labels Site A as `10.0.2.0/24`, but this implementation uses
+ > `10.0.3.0/24`. Use the values in `config.yml`, not the image, when configuring OPNsense.
+
 | VM   | Role                          | Site A      | Site B       | RAM    |
 |------|-------------------------------|-------------|--------------|--------|
 | (you)| OPNsense, made by hand        | 10.0.3.1    | 10.15.15.1   | ~1 GB  |

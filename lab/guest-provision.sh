@@ -8,6 +8,7 @@ set -euo pipefail
 # for manual runs and older Vagrantfiles.
 VM="${1:-${VAGRANT_VM_NAME:-}}"
 GROUP="${2:-${VAGRANT_ANSIBLE_GROUP:-}}"
+LAN_IP="${VAGRANT_LAN_IP:-}"
 
 # If the script is run without arguments, infer the VM from the hostname set by Vagrant
 # (for example, site-a-db) and derive the matching Ansible group.
@@ -30,6 +31,10 @@ case "$GROUP" in
     db|web|lb) ;;
     *) echo "ERROR: invalid Ansible group '$GROUP' (expected db, web or lb)" >&2; exit 2 ;;
 esac
+if [[ -z "$LAN_IP" ]]; then
+    echo "ERROR: LAN IP is missing; set VAGRANT_LAN_IP when using the NAT Network" >&2
+    exit 2
+fi
 
 SRC=/vagrant/lab    # uploaded by Vagrant
 DST=/opt/lab        # working copy used for the run
@@ -37,6 +42,21 @@ export DEBIAN_FRONTEND=noninteractive
 APT="apt-get -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold -y"
 
 echo "==> [$VM] preparing Ansible project"
+LAN_IF="$(ip -o link show | awk -F': ' '$2 ~ /^en/ {print $2}' | sed -n '2p')"
+if [[ -z "$LAN_IF" ]]; then
+    echo "ERROR: unable to find the second Ethernet interface for the lab LAN" >&2
+    exit 2
+fi
+cat > /etc/netplan/50-lab-lan.yaml <<EOF
+network:
+  version: 2
+  ethernets:
+    $LAN_IF:
+      dhcp4: false
+      addresses:
+        - $LAN_IP/24
+EOF
+netplan apply
 # Windows editors may save CRLF line endings; Jinja templates, YAML and shell want LF.
 find "$SRC" -type f -exec sed -i 's/\r$//' {} +
 rm -rf "$DST"

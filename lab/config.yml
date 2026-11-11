@@ -10,9 +10,10 @@ site: "A"             # "A" = student 1 (10.0.3.0/24)   "B" = student 2 (10.15.1
 # Reference values for the OPNsense VM you set up by hand (see OPNSENSE.md).
 # They are not used by Vagrant or Ansible; keep them here so both of you agree on them.
 # The two WAN addresses must be free, in the same subnet as both PCs, reachable from each other.
+# The physical router/upstream gateway in this lab is 10.26.14.254.
 wan_ips:
-  A: "192.168.1.201"
-  B: "192.168.1.202"
+  A: "10.26.14.201"
+  B: "10.26.14.202"
 ipsec_psk: "ChangeThisSharedSecret"   # identical on both sides
 
 # --- Resources (as small as is comfortable) ---------------------------------
