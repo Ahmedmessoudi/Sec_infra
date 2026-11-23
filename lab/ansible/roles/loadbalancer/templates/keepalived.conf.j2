@@ -7,7 +7,7 @@ global_defs {
 
 # If HAProxy dies, lower our priority so the other node takes the VIP.
 vrrp_script chk_haproxy {
-    script "/usr/bin/pidof haproxy"
+    script "/usr/bin/pgrep -x haproxy"
     interval 2
     fall 2
     rise 2

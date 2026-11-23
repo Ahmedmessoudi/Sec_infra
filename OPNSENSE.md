@@ -96,7 +96,10 @@ Verify under *Interfaces → [WAN]*:
 - Site A address: `10.26.14.201/24`; Site B address: `10.26.14.202/24`
 - Upstream gateway: `10.26.14.254`
 
-## 5. Port forward (80/443 → VIP) — *Firewall → NAT → Port Forward*
+## 5. Port forward (80/443 → VIP) — *Firewall → NAT → Destination NAT*
+
+Selon la version d'OPNsense, **Destination NAT** peut être affiché à la place de
+**Port Forward**. Il s'agit du même type de redirection.
 
 Add two port-forward entries:
 
