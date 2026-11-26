@@ -64,9 +64,10 @@ lab network is `10.0.3.0/24`.
 - Configure the WAN static address in the web UI as `10.26.14.201/24` and use
   `10.26.14.254` as the upstream gateway. The WAN address must be unused.
 - The web UI (default login `root` / `opnsense`) is reachable on the LAN address, but your PC is not on that
-  internal network. After `vagrant up`, tunnel through a LAN VM and open <https://localhost:8443>:
-  `vagrant ssh web -- -L 8443:10.0.3.1:8443` (site B: `10.15.15.1`). Leave that PowerShell window open while you
-  configure. (Alternative: temporarily add a second adapter to the OPNsense VM, or use the VirtualBox console.)
+  internal network. The current GUI listens on HTTP port 80. After `vagrant up`, tunnel through a LAN VM and open
+  <http://localhost:8080>: `vagrant ssh web -- -N -L 8080:10.0.3.1:80` (site B: `10.15.15.1:80`). Leave that
+  PowerShell window open while you configure. (Alternative: temporarily add a second adapter to the OPNsense VM,
+  or use the VirtualBox console.)
 
 ## 3. Access the OPNsense web interface
 
@@ -74,12 +75,12 @@ From PowerShell on the Windows host, in the project directory, create an SSH tun
 `web` VM:
 
 ```powershell
-vagrant ssh web -- -L 8443:10.0.3.1:8443
+vagrant ssh web -- -N -L 8080:10.0.3.1:80
 ```
 
-Keep that terminal open and browse to `https://localhost:8443`. For Site B, use
-`-L 8443:10.15.15.1:8443` instead. Accept the certificate warning and sign in with the
-OPNsense administrator account.
+Keep that terminal open and browse to `http://localhost:8080`. For Site B, use
+`-L 8080:10.15.15.1:80` instead. The current WebGUI uses HTTP; configure HTTPS and restrict its listen interface
+to LAN before making the GUI reachable from untrusted networks.
 
 Do not run the `-L` option inside the Ubuntu VM. If you are already inside `web`, type `exit`
 first and run the complete command from Windows PowerShell.
@@ -212,10 +213,10 @@ vagrant status
 Open the OPNsense web UI through an SSH tunnel:
 
 ```powershell
-vagrant ssh web -- -L 8443:10.0.3.1:8443
+vagrant ssh web -- -N -L 8080:10.0.3.1:80
 ```
 
-Leave that terminal open and browse to <https://localhost:8443>. Then test the LAN and the
+Leave that terminal open and browse to <http://localhost:8080>. Then test the LAN and the
 application path:
 
 ```powershell

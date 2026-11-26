@@ -215,6 +215,84 @@ deux extrémités appartiennent au même laboratoire.
 
 ## 6. Connexion IKEv2
 
+### Interface visible dans votre OPNsense
+
+Dans les versions modernes d'OPNsense, la page **VPN > IPsec > Connections**
+peut avoir seulement les champs suivants dans l'onglet **General settings** :
+
+```text
+Enabled : activé
+Proposals : défaut, ou un pool personnalisé
+Unique : No (default)
+Aggressive : désactivé
+Version : IKEv2
+MOBIKE : activé
+Local addresses : adresse WAN locale
+Local port : 500
+Remote addresses : adresse WAN distante
+Remote port : 500
+UDP encapsulation : désactivé si aucune connexion ne doit traverser du NAT
+DPD delay : 15
+DPD timeout : vide ou valeur laissée par défaut
+Pools : rien
+Send cert req : activé
+Send certificate : Default
+Keyingtries : vide
+Description : texte libre
+```
+
+Pour les deux machines :
+
+**Site A**
+
+```text
+Local addresses : 10.26.14.201
+Remote addresses : 10.26.14.202
+```
+
+**Site B**
+
+```text
+Local addresses : 10.26.14.202
+Remote addresses : 10.26.14.201
+```
+
+Les champs suivants ne sont pas nécessaires pour commencer :
+
+- **Unique**
+- **Aggressive**
+- **UDP encapsulation** : il peut rester désactivé si les deux passerelles sont directement
+  joignables sans NAT intermédiaire.
+- **Re-auth time**, **Rekey time**, **Over time**, **DPD timeout** : laissez les valeurs
+  par défaut pour éviter une configuration plus complexe.
+- **Pools** : laissez vide.
+- **Keyingtries** : vide est acceptable.
+
+Le champ **Proposals** peut rester sur `default`. Il faut ensuite sélectionner le bon
+proposal ou créer un proposal personnalisé dans l'onglet **Pools**. Pour ce laboratoire,
+un proposal IKE limité à AES-256/SHA-256/DH14 est préférable si disponible.
+
+Après avoir enregistré les paramètres visibles sur cette première page, recherchez
+les onglets ou sections suivantes dans la même connexion :
+
+- **Authentication**
+- **Local** / **Remote authentication**
+- **Children**
+- **Remote sites** ou **Peers**, selon la version d'OPNsense
+
+Dans l'authentification moderne d'OPNsense :
+
+```text
+Local authentication : Pre-Shared Key
+Local ID : site-a
+Remote authentication : Pre-Shared Key
+Remote ID : site-b
+```
+
+Le même secret doit être configuré dans **VPN > IPsec > Pre-Shared Keys**.
+Si l'interface ne demande pas directement des champs de local/remote ID dans
+**General settings**, ils se trouvent dans les sous-onglets **Authentication**.
+
 Ouvrez **VPN > IPsec > Connections** puis créez une connexion.
 
 ### Site A
@@ -251,6 +329,10 @@ Cliquez sur **Apply** après chaque modification.
 
 ## 7. Child SA
 
+Après avoir enregistré la connexion, ouvrez-la et recherchez le bouton **+** ou
+**Add** dans la section **Children**. Créez une Child SA distincte ; elle n'est pas
+nécessairement visible sur l'écran principal **General settings**.
+
 Ajoutez une Child SA dans chaque connexion.
 
 ### Site A
@@ -282,10 +364,14 @@ trafic entre les LAN.
 
 ## 8. NAT sortant inter-sites
 
-Ouvrez **Firewall > NAT > Outbound**.
+Dans cette version d'OPNsense, ouvrez **Firewall > NAT > Source NAT**. Il n'y a pas de
+sous-menu **Outbound**. Attention : **Source NAT** est le nom de la page, mais la règle
+ci-dessous est une exemption de NAT (**No NAT**) pour le trafic du tunnel.
 
-Sélectionnez **Hybrid outbound NAT** ou **Manual outbound NAT** selon
-la version d'OPNsense, puis ajoutez une règle avant les autres règles :
+Si l'interface propose un mode global, choisissez **Manual outbound NAT** (ou le mode
+personnalisé équivalent) pour rendre les règles modifiables. Puis cliquez sur **Add** ou
+sur **+**. Créez une règle et placez-la au-dessus de toute règle générale qui masquerade
+le LAN vers Internet.
 
 ### Site A
 
@@ -293,7 +379,7 @@ la version d'OPNsense, puis ajoutez une règle avant les autres règles :
 Interface : WAN
 Source : 10.0.3.0/24
 Destination : 10.15.15.0/24
-Translation : No NAT
+Translation / Target : Do not NAT
 ```
 
 ### Site B
@@ -302,12 +388,17 @@ Translation : No NAT
 Interface : WAN
 Source : 10.15.15.0/24
 Destination : 10.0.3.0/24
-Translation : No NAT
+Translation / Target : Do not NAT
 ```
 
-Conservez la règle automatique LAN vers Internet qui fait masquerade
-de votre LAN sortant vers Internet. Ne mettez pas cette règle sur le
-trafic inter-LAN.
+Si votre écran ne propose pas **Do not NAT / No NAT**, ne choisissez pas une adresse
+de traduction. Annulez la création et dites-moi quelles options apparaissent dans le
+champ **Translation / Target** : les noms et possibilités dépendent de la version.
+
+Conservez la règle générale LAN vers Internet qui fait masquerade du LAN local vers
+Internet. La règle d'exemption doit empêcher cette traduction uniquement pour la
+destination LAN du partenaire. **Ne désactivez pas tout le NAT sortant**, sinon les VMs
+risquent de perdre leur accès Internet.
 
 ## 9. Règles firewall IPsec
 
