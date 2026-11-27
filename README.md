@@ -45,8 +45,9 @@ You do **not** need Ansible, WSL, Python or OpenSSL on your PC.
 
 ## Setup
 
-1. Edit `config.yml`: `site: "A"` on one PC, `"B"` on the other. The rest should be identical on both PCs
-   (`wan_ips` and `ipsec_psk` are the values you and your mate agree on for OPNsense).
+1. Edit `config.yml`: `site: "A"` on one PC, `"B"` on the other. Keep the remaining
+   shared lab settings consistent. OPNsense WAN addresses are obtained by DHCP; use
+   DHCP reservations on the upstream routers when stable IPsec peer addresses are needed.
 2. Create and configure the OPNsense VM following **[OPNSENSE.md](OPNSENSE.md)** (interfaces first, the rest through its web UI).
 3. `vagrant up` in the project folder. The first run downloads the Ubuntu box and installs everything, several minutes
    per VM. Re-run Ansible at any time with `vagrant provision` (or `vagrant provision web` for one VM).
@@ -57,9 +58,10 @@ You do **not** need Ansible, WSL, Python or OpenSSL on your PC.
 ## Check it works (PowerShell)
 
 ```powershell
-# Web path, from any machine on the physical network (use curl.exe, plain `curl` is a PowerShell alias)
-curl.exe http://10.26.14.201          # your OPNsense WAN address; shows web host, MySQL host, visit count
-curl.exe -k https://10.26.14.201
+# Web path, from a machine that can reach the OPNsense WAN (use its current DHCP lease)
+$wan = "CURRENT_OPNSENSE_WAN_IP"
+curl.exe "http://$wan/"               # shows web host, MySQL host, visit count
+curl.exe -k "https://$wan/"
 
 # Tunnel: in the OPNsense web UI, VPN > IPsec > Status Overview
 

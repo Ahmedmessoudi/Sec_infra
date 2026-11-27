@@ -27,7 +27,7 @@ Chaque site possède :
 | Web | `10.0.3.7` |
 | MySQL | `10.0.3.8` |
 | VIP Keepalived | `10.0.3.100` |
-| WAN OPNsense | `10.26.14.201/24` |
+| WAN OPNsense | Bail DHCP (réservation conseillée pour IPsec) |
 
 ### Site B
 
@@ -40,31 +40,31 @@ Chaque site possède :
 | Web | `10.15.15.7` |
 | MySQL | `10.15.15.8` |
 | VIP Keepalived | `10.15.15.100` |
-| WAN OPNsense | `10.26.14.202/24` |
+| WAN OPNsense | Bail DHCP (réservation conseillée pour IPsec) |
 
-Le routeur physique est `10.26.14.254`.
+La passerelle WAN est attribuée par le serveur DHCP du routeur amont.
 
 ## 2. Accéder à l'interface Web OPNsense
 
 Depuis **PowerShell Windows**, dans le dossier du projet :
 
 ```powershell
-vagrant ssh web -- -L 8443:10.0.3.1:8443
+vagrant ssh web -- -N -L 8080:10.0.3.1:80
 ```
 
 Gardez cette fenêtre ouverte, puis ouvrez dans le navigateur :
 
 ```text
-https://localhost:8443
+http://localhost:8080
 ```
 
 Pour le Site B, utilisez :
 
 ```powershell
-vagrant ssh web -- -L 8443:10.15.15.1:8443
+vagrant ssh web -- -N -L 8080:10.15.15.1:80
 ```
 
-Acceptez l'avertissement du certificat. Ne lancez pas l'option `-L` à l'intérieur de
+Gardez la fenêtre PowerShell ouverte. Ne lancez pas l'option `-L` à l'intérieur de
 la VM Ubuntu.
 
 ## 3. Interfaces OPNsense
@@ -94,34 +94,33 @@ DHCP : désactivé
 Dans **Interfaces > WAN** :
 
 ```text
-Site A : 10.26.14.201/24
-Site B : 10.26.14.202/24
-Gateway : 10.26.14.254
+IPv4 Configuration Type : DHCP
+Adresse WAN et passerelle : attribuées par le serveur DHCP amont
 ```
 
-Désactivez **Block private networks** et **Block bogon networks**, car le WAN de ce
-laboratoire utilise un réseau privé.
+Désactivez **Block private networks** et **Block bogon networks** si le bail DHCP est
+une adresse privée. Pour stabiliser les adresses des pairs IPsec, créez une réservation
+DHCP pour l'adresse MAC WAN de chaque OPNsense sur son routeur amont. Ne configurez pas
+d'adresse WAN statique dans OPNsense.
 
-### WAN en DHCP lorsque le routeur ou la position change
+### WAN DHCP et adresses IPsec stables
 
-Vous pouvez activer **IPv4 Configuration Type: DHCP** sur WAN. OPNsense recevra alors
-automatiquement une adresse IP et une passerelle depuis le routeur local. Cette modification
-ne change pas le LAN :
+Les deux interfaces WAN OPNsense utilisent **IPv4 Configuration Type: DHCP**. OPNsense
+reçoit son adresse WAN et sa passerelle du routeur amont local. Cela ne change pas le LAN :
 
 ```text
 LAN Site A : 10.0.3.1/24
 LAN Site B : 10.15.15.1/24
 ```
 
-En revanche, l'adresse WAN peut changer. Les anciennes valeurs `10.26.14.201` et
-`10.26.14.202` ne doivent donc plus être utilisées comme adresses fixes dans les tests.
+Sans réservation DHCP, le bail WAN peut changer. Créez une réservation avec l'adresse MAC
+WAN de chaque OPNsense, puis utilisez le bail réservé comme adresse IPsec du site.
 La règle Destination NAT qui utilise **WAN address** suit automatiquement l'adresse WAN
 actuelle d'OPNsense.
 
-Le tunnel IPsec est différent : si l'adresse WAN d'un site change, la connexion IPsec
-configurée avec l'ancienne adresse distante peut ne plus fonctionner. Pour chaque changement,
-vérifiez les adresses WAN dans **Interfaces > Overview**, puis mettez à jour les adresses
-locales/distantes dans **VPN > IPsec** des deux sites.
+Si une réservation change, vérifiez les baux WAN dans **Interfaces > Overview**, puis
+mettez à jour les adresses IPsec locales/distantes et les sources des règles WAN sur les
+deux sites.
 
 Pour des changements fréquents, utilisez plutôt un nom DNS dynamique :
 
@@ -136,15 +135,13 @@ Le pair distant doit rester joignable et les ports UDP `500` et `4500` doivent �
 transférés/autorisé par le routeur amont. Si les deux sites sont derrière un NAT amont,
 activez NAT-T et vérifiez que le routeur ne bloque pas les connexions entrantes.
 
-La valeur `wan_ips` dans `config.yml` est seulement une référence documentaire pour
-l'ancienne configuration statique ; elle ne configure pas automatiquement le WAN
-d'OPNsense.
+Le projet ne stocke pas les baux WAN dans `config.yml` ; récupérez-les dans
+**Interfaces > Overview** ou dans la liste des baux DHCP du routeur amont.
 
 ### Trouver l'adresse WAN réelle
 
-`10.26.14.254` n'est pas l'adresse WAN d'OPNsense. Dans ce réseau, c'est
-normalement l'adresse du routeur physique qui sert de passerelle. Ne configurez pas
-cette adresse comme WAN local.
+L'adresse du routeur amont est la passerelle WAN, pas l'adresse WAN d'OPNsense. Ne
+copiez pas l'adresse de la passerelle dans le champ d'adresse WAN d'OPNsense.
 
 Dans OPNsense, les méthodes suivantes donnent l'adresse du WAN :
 
@@ -174,9 +171,9 @@ Internet peut masquer l'adresse WAN si la machine est elle-même derrière un ro
 NAT. Dans ce cas, la véritable adresse publique à communiquer peut être différente
 de l'adresse DHCP du bridge.
 
-Utilisez ensuite l'adresse WAN réelle dans les règles IPsec et demandez votre partenaire
-de faire de même. Pour un test temporaire avec les anciennes adresses fixes,
-demandez aussi au partenaire quelle adresse apparaît sur son OPNsense.
+Utilisez ensuite le bail WAN réservé dans les règles IPsec et demandez à votre partenaire
+de faire de même. Les anciennes adresses fixes `10.26.14.201` et `10.26.14.202` ne
+correspondent plus à la configuration actuelle.
 
 ### Obtenir un nom DDNS
 
@@ -279,8 +276,8 @@ Source       : WAN de l'autre OPNsense
 Destination  : WAN address
 ```
 
-Pour le Site A, le WAN distant est `10.26.14.202`.
-Pour le Site B, le WAN distant est `10.26.14.201`.
+Utilisez le bail WAN réservé de l'autre site comme source distante, et **WAN address**
+comme destination sur chaque OPNsense.
 
 Conservez également les règles WAN automatiquement créées pour les redirections TCP
 80 et 443.
@@ -298,12 +295,11 @@ Les deux partenaires doivent coordonner ces valeurs exactement :
 | IPsec ID local | `site-a` | `site-b` |
 | IPsec ID distant | `site-b` | `site-a` |
 | PSK | Même secret | Même secret |
-| WAN local | À obtenir avec la procédure précédente | À obtenir auprès du partenaire |
-| WAN distant | Adresse WAN du Site B | Adresse WAN du Site A |
+| WAN local | Bail réservé du Site A | Bail réservé du Site B |
+| WAN distant | Bail réservé du Site B | Bail réservé du Site A |
 
-Note importante : `10.26.14.254` est la passerelle du réseau physique dans
-votre laboratoire actuel. Ce n'est pas l'adresse WAN d'OPNsense. Si
-`10.26.14.254` a été saisi comme adresse WAN ou remote address, corrigez-le.
+Vérifiez les baux actuels dans **Interfaces > Overview**. N'utilisez jamais la passerelle
+amont comme adresse WAN OPNsense ou comme adresse du pair distant.
 
 ### Étapes communes sur les deux OPNsense
 
@@ -324,8 +320,8 @@ Dans **VPN > IPsec**, activez IPsec et créez une connexion IKEv2.
 ### Site A
 
 ```text
-Local address : 10.26.14.201
-Remote address: 10.26.14.202
+Local address : bail WAN réservé du Site A
+Remote address: bail WAN réservé du Site B
 Local ID      : site-a
 Remote ID     : site-b
 ```
@@ -333,8 +329,8 @@ Remote ID     : site-b
 ### Site B
 
 ```text
-Local address : 10.26.14.202
-Remote address: 10.26.14.201
+Local address : bail WAN réservé du Site B
+Remote address: bail WAN réservé du Site A
 Local ID      : site-b
 Remote ID     : site-a
 ```
@@ -411,8 +407,8 @@ Conservez la règle automatique de masquerade du LAN local vers Internet.
 
 ### WAN, LAN et NAT Network
 
-- **WAN** est l'interface externe d'OPNsense. Elle utilise le réseau physique bridgé
-  (`10.26.14.0/24` dans ce laboratoire) et permet de communiquer avec l'autre site.
+- **WAN** est l'interface externe d'OPNsense. Elle reçoit une adresse et une passerelle
+  par DHCP sur le réseau physique bridgé.
 - **LAN** est le réseau interne du site. Le LAN du Site A est `10.0.3.0/24` et celui
   du Site B est `10.15.15.0/24`.
 - Le **VirtualBox NAT Network** relie OPNsense et les quatre VMs Ubuntu du même site.
@@ -478,8 +474,8 @@ trafic Internet dans le tunnel et limitent IPsec au trafic inter-sites.
 HTTPS transforment :
 
 ```text
-10.26.14.201:80  -> 10.0.3.100:80
-10.26.14.201:443 -> 10.0.3.100:443
+WAN address:80  -> 10.0.3.100:80
+WAN address:443 -> 10.0.3.100:443
 ```
 
 Le client utilise donc l'adresse WAN, mais le service est fourni par le VIP Keepalived.
@@ -556,14 +552,14 @@ ok
 
 ## 10. Dépannage du WebGUI
 
-Si `https://localhost:8443` ne répond pas alors que le tunnel SSH est ouvert, vérifiez
-le service directement dans la console VirtualBox d'OPNsense :
+If `http://localhost:8080` does not respond while the SSH tunnel is open, verify the
+WebGUI listener directly in the OPNsense VirtualBox console:
 
 1. Choisissez `8) Shell`.
 2. Affichez les ports WebGUI en écoute :
 
 ```sh
-sockstat -4 -l | grep -E ':(443|8443)'
+sockstat -4 -l | grep -E ':(80|443|8443)'
 ```
 
 3. Redémarrez le WebGUI :
@@ -575,31 +571,25 @@ configctl webgui restart
 4. Vérifiez à nouveau les ports :
 
 ```sh
-sockstat -4 -l | grep -E ':(443|8443)'
+sockstat -4 -l | grep -E ':(80|443|8443)'
 ```
 
-Le port affiché est le port réel du WebGUI. Depuis PowerShell Windows, utilisez le même
-port côté distant. Par exemple, si OPNsense écoute sur `8443` :
+Utilisez comme port distant celui affiché par `sockstat`. Dans ce laboratoire, le WebGUI
+a été vérifié sur le port HTTP `80` :
 
 ```powershell
-vagrant ssh web -- -L 8443:10.0.3.1:8443
-```
-
-Si OPNsense écoute sur `443` :
-
-```powershell
-vagrant ssh web -- -L 8443:10.0.3.1:443
+vagrant ssh web -- -N -L 8080:10.0.3.1:80
 ```
 
 Dans les deux cas, l'adresse du navigateur reste :
 
 ```text
-https://localhost:8443
+http://localhost:8080
 ```
 
-Si aucun port n'est affiché, sélectionnez dans la console OPNsense `11) Reload all
-services`, attendez quelques secondes, puis répétez la vérification. Vérifiez également
-dans **System > Settings > Administration** que le WebGUI est activé et utilise HTTPS.
+Si aucun port n'apparaît, choisissez `11) Reload all services` dans la console OPNsense,
+attendez puis vérifiez de nouveau. Gardez le WebGUI accessible uniquement par le LAN ou
+le tunnel SSH ; n'exposez pas son écoute HTTP sur le WAN bridgé.
 
 ## 11. Tester le site et le basculement HAProxy
 

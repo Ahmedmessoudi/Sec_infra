@@ -28,6 +28,11 @@ backend be_web
     option httpchk GET /health
     http-check expect status 200
     server web {{ me.web }}:80 check
+{% if peer_failover | default(true) | bool %}
+    # The other site's web server (reached through the IPsec tunnel, no NAT).
+    # Used ONLY while the local web server is down.
+    server peer_web {{ peer.web }}:80 check inter 5s fall 2 rise 2 backup
+{% endif %}
 
 # Database: web -> VIP:3306 -> here -> MySQL
 listen mysql
@@ -37,6 +42,10 @@ listen mysql
     timeout client 1h
     timeout server 1h
     server db {{ me.db }}:3306 check
+{% if peer_failover | default(true) | bool %}
+    # The other site's database (a replica of this one), used ONLY while the local one is down.
+    server peer_db {{ peer.db }}:3306 check inter 5s fall 2 rise 2 backup
+{% endif %}
 
 # Handy status page, LAN only (the gateway does not forward it): http://{{ lan_ip }}:8404/stats
 listen stats

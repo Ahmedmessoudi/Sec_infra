@@ -15,7 +15,7 @@ values below. Site B uses the second column.
 | LAN address                 | `10.0.3.1/24`         | `10.15.15.1/24`       |
 | LAN subnet                  | `10.0.3.0/24`         | `10.15.15.0/24`       |
 | Keepalived VIP              | `10.0.3.100`          | `10.15.15.100`        |
-| WAN address                 | `wan_ips.A` (config)  | `wan_ips.B` (config)  |
+| WAN address                 | DHCP lease (reserve it for IPsec) | DHCP lease (reserve it for IPsec) |
 | IPsec local / remote ID     | `site-a` / `site-b`   | `site-b` / `site-a`   |
 
 The pre-shared key is `ipsec_psk` from `config.yml` (same on both sides).
@@ -27,8 +27,8 @@ Use these values for the OPNsense VM when `site: "A"` is selected:
 | Item | Value |
 |------|-------|
 | WAN interface | VirtualBox Adapter 1, Bridged Adapter |
-| WAN address | `10.26.14.201/24` |
-| WAN gateway | `10.26.14.254` |
+| WAN address | DHCP lease |
+| WAN gateway | DHCP-assigned |
 | LAN interface | VirtualBox Adapter 2, NAT Network `lan-site-a` |
 | LAN address | `10.0.3.1/24` |
 | LAN subnet | `10.0.3.0/24` |
@@ -36,9 +36,8 @@ Use these values for the OPNsense VM when `site: "A"` is selected:
 | lb1 / lb2 | `10.0.3.5` / `10.0.3.6` |
 | web / db | `10.0.3.7` / `10.0.3.8` |
 
-Do not configure OPNsense LAN as `10.26.14.254`. That address belongs to the physical
-network router. The `10.26.14.0/24` network is the WAN-side physical network; the Ubuntu
-lab network is `10.0.3.0/24`.
+The OPNsense WAN is assigned by the physical network's DHCP server. The Ubuntu lab
+network remains the static `10.0.3.0/24` LAN.
 
 ## 1. Create the VM in VirtualBox
 
@@ -56,13 +55,13 @@ lab network is `10.0.3.0/24`.
 
 - Assign WAN = first adapter (usually `em0` or `vtnet0`), LAN = second.
 - LAN: static IPv4 from the table, **no DHCP server**.
-- WAN: static IPv4 from `wan_ips`, same prefix as your physical network. Set your real router as upstream gateway
-  (so OPNsense and the LAN VMs can reach the internet; needed for `apt` during provisioning).
+- WAN: DHCP IPv4. OPNsense receives its WAN address and gateway from the upstream router.
+  Create a DHCP reservation for the OPNsense WAN MAC if you need a stable IPsec peer address.
 - On the console, choose **1) Assign interfaces** and assign the two detected interfaces:
   Adapter 1 to WAN and Adapter 2 to LAN. Then choose **2) Set interface IP address** and set
   the LAN address to `10.0.3.1` with a `/24` prefix. Do not enable the LAN DHCP server.
-- Configure the WAN static address in the web UI as `10.26.14.201/24` and use
-  `10.26.14.254` as the upstream gateway. The WAN address must be unused.
+- In *Interfaces → [WAN]*, set IPv4 Configuration Type to **DHCP**. Do not enter a
+  manual WAN address or gateway.
 - The web UI (default login `root` / `opnsense`) is reachable on the LAN address, but your PC is not on that
   internal network. The current GUI listens on HTTP port 80. After `vagrant up`, tunnel through a LAN VM and open
   <http://localhost:8080>: `vagrant ssh web -- -N -L 8080:10.0.3.1:80` (site B: `10.15.15.1:80`). Leave that
@@ -87,15 +86,14 @@ first and run the complete command from Windows PowerShell.
 
 ## 4. WAN interface
 
-*Interfaces → [WAN]*: **untick "Block private networks" and "Block bogon networks"**. Your WAN is a private
-`10.26.14.0/24` network in this lab, and the other site's gateway lives on the same physical network;
-otherwise it may be blocked.
+*Interfaces → [WAN]*: **untick "Block private networks" and "Block bogon networks"** when
+the DHCP lease is on a private network (for example, `192.168.x.x`).
 
 Verify under *Interfaces → [WAN]*:
 
-- IPv4 configuration type: **Static IPv4**
-- Site A address: `10.26.14.201/24`; Site B address: `10.26.14.202/24`
-- Upstream gateway: `10.26.14.254`
+- IPv4 configuration type: **DHCP**
+- The lease and gateway are present. For IPsec, reserve this lease on the upstream router
+  and coordinate the reserved addresses with the other site.
 
 ## 5. Port forward (80/443 → VIP) — *Firewall → NAT → Destination NAT*
 
@@ -201,8 +199,8 @@ gateway by then.
 
 ## 10. Verification checklist
 
-From the OPNsense console, use **7) Ping host** to test the physical router (normally
-`10.26.14.254`) and then a public address such as `8.8.8.8`.
+From the OPNsense console, use **7) Ping host** to test the gateway shown under
+*Interfaces → Overview*, then a public address such as `8.8.8.8`.
 
 From PowerShell, confirm the VMs are running:
 
@@ -222,8 +220,9 @@ application path:
 ```powershell
 vagrant ssh web -c "ping -c 3 10.0.3.1"
 vagrant ssh web -c "curl -i http://10.0.3.100/health"
-curl.exe -i http://10.26.14.201/health
-curl.exe -k -i https://10.26.14.201/health
+$wan = "CURRENT_OPNSENSE_WAN_IP"
+curl.exe -i "http://$wan/health"
+curl.exe -k -i "https://$wan/health"
 ```
 
 The health endpoint should return `HTTP 200` and `ok`. Check *VPN → IPsec → Status Overview*

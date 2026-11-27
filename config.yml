@@ -7,13 +7,8 @@
 # --- Edit these ------------------------------------------------------------
 site: "A"             # "A" = student 1 (10.0.3.0/24)   "B" = student 2 (10.15.15.0/24)
 
-# Reference values for the OPNsense VM you set up by hand (see OPNSENSE.md).
-# They are not used by Vagrant or Ansible; keep them here so both of you agree on them.
-# The two WAN addresses must be free, in the same subnet as both PCs, reachable from each other.
-# The physical router/upstream gateway in this lab is 10.26.14.254.
-wan_ips:
-  A: "10.26.14.201"
-  B: "10.26.14.202"
+# OPNsense WAN interfaces use DHCP. Create DHCP reservations on the upstream
+# routers if stable IPsec peer addresses are needed; see Interfaces > Overview.
 ipsec_psk: "ChangeThisSharedSecret"   # identical on both sides
 
 # --- Resources (as small as is comfortable) ---------------------------------
@@ -51,3 +46,8 @@ sites:
     lb2: "10.15.15.11"
     web: "10.15.15.7"
     db: "10.15.15.8"
+
+db_replication: true          # two-way MySQL replication between the two db VMs
+peer_failover: true           # HAProxy falls back to the other site's web / db when the local one is down
+repl_user: "repl"
+repl_password: "ReplPass123"  # no quotes inside

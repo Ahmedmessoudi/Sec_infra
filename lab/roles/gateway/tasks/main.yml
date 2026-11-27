@@ -13,7 +13,7 @@
 - name: Make sure the WAN interface was found
   ansible.builtin.assert:
     that: wan_if | length > 0
-    fail_msg: "No interface has {{ wan_ip }}. Check wan_ips / bridge_iface in config.yml."
+    fail_msg: "No interface has {{ wan_ip }}. Check the gateway role's WAN interface and address variables."
     quiet: true
 
 - name: Install nftables and strongSwan

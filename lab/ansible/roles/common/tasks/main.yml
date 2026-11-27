@@ -32,18 +32,26 @@
     lock_timeout: 300
 
 - name: Find the interface that carries this VM's LAN address
+  ansible.builtin.command:
+    argv:
+      - ip
+      - -o
+      - -4
+      - addr
+      - show
+      - to
+      - "{{ lan_ip }}/32"
+  register: lan_address
+  changed_when: false
+
+- name: Set the LAN interface name
   ansible.builtin.set_fact:
     lan_if: >-
-      {{ (ansible_facts.interfaces
-          | map('extract', ansible_facts)
-          | selectattr('ipv4', 'defined')
-          | selectattr('ipv4.address', 'equalto', lan_ip)
-          | map(attribute='device')
-          | list
-          | first) | default('') }}
+      {{ lan_address.stdout.split()[1].split('@')[0]
+         if lan_address.stdout.split() | length > 1 else '' }}
 
 - name: Make sure the LAN interface was found
   ansible.builtin.assert:
     that: lan_if | length > 0
-    fail_msg: "No interface has {{ lan_ip }}. Check the private_network in the Vagrantfile."
+    fail_msg: "No interface currently carries {{ lan_ip }}. Check the VM's LAN adapter and address."
     quiet: true

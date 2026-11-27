@@ -1,0 +1,7 @@
+# Paste at the end of config.yml (BOTH of you, with the SAME values)
+# --- Two-site integration ---------------------------------------------------
+db_replication: true          # two-way MySQL replication between the two db VMs
+peer_failover: true           # HAProxy falls back to the other site's web / db when the local one is down
+repl_user: "repl"
+repl_password: "ReplPass123"  # no quotes inside
+  

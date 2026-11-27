@@ -3,6 +3,11 @@
 Ce guide configure le tunnel IPsec IKEv2 entre deux sites utilisant des adresses WAN
 statique. Les adresses LAN du laboratoire ne sont pas en DHCP.
 
+> Ce guide ne correspond pas à la configuration actuelle, où les WAN OPNsense obtiennent
+> leurs adresses par DHCP. Pour cette configuration, utilisez
+> [OPNSENSE-CONFIGURATION-GUIDE.md](OPNSENSE-CONFIGURATION-GUIDE.md) et créez des réservations
+> DHCP pour stabiliser les adresses des pairs IPsec.
+
 ## 1. Architecture
 
 ```text

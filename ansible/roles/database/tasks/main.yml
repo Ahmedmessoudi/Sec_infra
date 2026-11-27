@@ -14,6 +14,14 @@
     mode: "0644"
   notify: Restart mysql
 
+- name: Replication settings (binary log, GTID, interleaved auto-increment ids)
+  ansible.builtin.template:
+    src: replication.cnf.j2
+    dest: /etc/mysql/mysql.conf.d/zz-replication.cnf
+    mode: "0644"
+  when: db_replication | default(true) | bool
+  notify: Restart mysql
+
 - name: Install MySQL server
   ansible.builtin.apt:
     name: mysql-server
@@ -33,13 +41,56 @@
   ansible.builtin.command:
     cmd: mysql
     stdin: |
+      SET sql_log_bin = 0;
       CREATE DATABASE IF NOT EXISTS `{{ db_name }}`;
-      CREATE USER IF NOT EXISTS '{{ db_user }}'@'{{ me.lan_wildcard }}' IDENTIFIED BY '{{ db_password }}';
-      ALTER USER '{{ db_user }}'@'{{ me.lan_wildcard }}' IDENTIFIED BY '{{ db_password }}';
-      GRANT ALL PRIVILEGES ON `{{ db_name }}`.* TO '{{ db_user }}'@'{{ me.lan_wildcard }}';
+      {% for w in [me.lan_wildcard, peer.lan_wildcard] %}
+      CREATE USER IF NOT EXISTS '{{ db_user }}'@'{{ w }}' IDENTIFIED BY '{{ db_password }}';
+      ALTER USER '{{ db_user }}'@'{{ w }}' IDENTIFIED BY '{{ db_password }}';
+      GRANT ALL PRIVILEGES ON `{{ db_name }}`.* TO '{{ db_user }}'@'{{ w }}';
+      {% endfor %}
       CREATE TABLE IF NOT EXISTS `{{ db_name }}`.visits (
         id INT AUTO_INCREMENT PRIMARY KEY,
         client_ip VARCHAR(64) NOT NULL,
         seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
   changed_when: false
+
+# --- Two-way replication with the other site's database (over the IPsec tunnel) ---
+# The app user also exists for the other LAN (above), so the other site's HAProxy can
+# use this database as a fallback.
+- name: Replication account used by the other site's database
+  ansible.builtin.command:
+    cmd: mysql
+    stdin: |
+      SET sql_log_bin = 0;
+      CREATE USER IF NOT EXISTS '{{ repl_user }}'@'{{ peer.db }}' IDENTIFIED WITH mysql_native_password BY '{{ repl_password }}';
+      ALTER USER '{{ repl_user }}'@'{{ peer.db }}' IDENTIFIED WITH mysql_native_password BY '{{ repl_password }}';
+      GRANT REPLICATION SLAVE ON *.* TO '{{ repl_user }}'@'{{ peer.db }}';
+  changed_when: false
+  when: db_replication | default(true) | bool
+
+- name: Is this database already replicating from the other one?
+  ansible.builtin.command: mysql -e "SHOW REPLICA STATUS\\G"
+  register: replica_status
+  changed_when: false
+  when: db_replication | default(true) | bool
+
+# First run only: start from an empty visits table on both sides, so the two copies
+# cannot clash on the same ids, then follow the other site's binary log (GTID).
+- name: Start replication from the other site's database
+  ansible.builtin.command:
+    cmd: mysql
+    stdin: |
+      SET sql_log_bin = 0;
+      TRUNCATE TABLE `{{ db_name }}`.visits;
+      CHANGE REPLICATION SOURCE TO
+        SOURCE_HOST = '{{ peer.db }}',
+        SOURCE_USER = '{{ repl_user }}',
+        SOURCE_PASSWORD = '{{ repl_password }}',
+        SOURCE_AUTO_POSITION = 1,
+        SOURCE_CONNECT_RETRY = 10,
+        SOURCE_RETRY_COUNT = 86400;
+      START REPLICA;
+  when:
+    - db_replication | default(true) | bool
+    - replica_status.stdout | length == 0
